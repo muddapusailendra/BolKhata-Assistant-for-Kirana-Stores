@@ -46,11 +46,12 @@ declare global {
 }
 
 export function languageToBcp47(language: Language): string {
+  // Use en-IN across Hinglish, Tenglish, and English so Web Speech API recognizes
+  // Indian names, numbers, and code-switched speech reliably on desktop & mobile.
+  // Telugu & Devanagari Unicode scripts are still parsed natively if entered/dictated.
   switch (language) {
     case 'Tenglish':
-      return 'te-IN';
     case 'Hinglish':
-      return 'en-IN';
     case 'English':
     default:
       return 'en-IN';
@@ -95,7 +96,8 @@ export function useSpeech({ language, onFinalTranscript, onError }: UseSpeechOpt
         window.speechSynthesis.cancel();
         const utterance = new SpeechSynthesisUtterance(text);
         const voices = window.speechSynthesis.getVoices();
-        const preferredLang = language === 'Tenglish' ? 'te-IN' : language === 'Hinglish' ? 'hi-IN' : 'en-IN';
+        const preferredLang =
+          language === 'Tenglish' ? 'te-IN' : language === 'Hinglish' ? 'hi-IN' : 'en-IN';
         const indianVoice =
           voices.find((v) => v.lang.toLowerCase() === preferredLang.toLowerCase()) ||
           voices.find((v) => v.lang.toLowerCase().includes('en-in')) ||
@@ -162,34 +164,50 @@ export function useSpeech({ language, onFinalTranscript, onError }: UseSpeechOpt
       };
 
       recognition.onresult = (event: SpeechRecognitionEventLike) => {
-        let interim = '';
-        let finalText = '';
+        // Iterate from 0 across all results so mobile Chrome Android never drops earlier segments
+        let fullFinal = '';
+        let fullInterim = '';
 
-        for (let i = event.resultIndex; i < event.results.length; i++) {
+        for (let i = 0; i < event.results.length; i++) {
           const result = event.results[i];
           const text = result[0]?.transcript ?? '';
           if (result.isFinal) {
-            finalText += text;
+            fullFinal += (fullFinal ? ' ' : '') + text.trim();
           } else {
-            interim += text;
+            fullInterim += (fullInterim ? ' ' : '') + text.trim();
           }
         }
 
-        const combined = (finalText || interim).trim();
-        latestTranscriptRef.current = combined;
-        setInterimTranscript(combined);
+        const combined = `${fullFinal} ${fullInterim}`.trim();
+        if (combined) {
+          latestTranscriptRef.current = combined;
+          setInterimTranscript(combined);
+        }
 
-        if (finalText.trim()) {
+        const allResultsFinal =
+          event.results.length > 0 &&
+          Array.from({ length: event.results.length }).every((_, idx) => event.results[idx].isFinal);
+
+        if (allResultsFinal && fullFinal.trim() && !didEmitFinalRef.current) {
           didEmitFinalRef.current = true;
           setIsListening(false);
           setInterimTranscript('');
-          finalCallbackRef.current(finalText.trim());
+          finalCallbackRef.current(fullFinal.trim());
         }
       };
 
       recognition.onerror = (event: SpeechRecognitionErrorEventLike) => {
         setIsListening(false);
+        const buffered = latestTranscriptRef.current.trim();
         setInterimTranscript('');
+
+        // On mobile browsers, sometimes a partial transcript was captured before timeout/no-speech
+        if (buffered && !didEmitFinalRef.current) {
+          didEmitFinalRef.current = true;
+          finalCallbackRef.current(buffered);
+          return;
+        }
+
         if (event.error !== 'aborted') {
           errorCallbackRef.current?.(event.error || 'recognition_error');
         }
@@ -197,13 +215,11 @@ export function useSpeech({ language, onFinalTranscript, onError }: UseSpeechOpt
 
       recognition.onend = () => {
         setIsListening(false);
-        if (!didEmitFinalRef.current && latestTranscriptRef.current.trim().length > 0) {
-          const buffered = latestTranscriptRef.current.trim();
+        const buffered = latestTranscriptRef.current.trim();
+        setInterimTranscript('');
+        if (!didEmitFinalRef.current && buffered.length > 0) {
           didEmitFinalRef.current = true;
-          setInterimTranscript('');
           finalCallbackRef.current(buffered);
-        } else {
-          setInterimTranscript('');
         }
       };
 

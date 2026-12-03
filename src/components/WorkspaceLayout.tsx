@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   Database,
   HelpCircle,
+  Keyboard,
   LogOut,
   MapPin,
   Mic,
@@ -13,6 +14,7 @@ import {
   Package,
   RefreshCw,
   RotateCcw,
+  Send,
   Store,
   Users,
   X,
@@ -49,6 +51,7 @@ export const WorkspaceLayout: React.FC = () => {
     setDisambiguation,
     startListening,
     stopListening,
+    processTranscript,
     resolveDisambiguation,
     handleUndo,
     handleLanguageChange,
@@ -56,6 +59,9 @@ export const WorkspaceLayout: React.FC = () => {
     handleResetDemo,
     handleLogout,
   } = useWorkspace();
+
+  const [dockInputOpen, setDockInputOpen] = useState(false);
+  const [dockCommand, setDockCommand] = useState('');
 
   const drawerCustomer = useMemo(
     () => customers.find((c) => c.id === selectedCustomerId) || null,
@@ -451,45 +457,95 @@ export const WorkspaceLayout: React.FC = () => {
             )}
           </AnimatePresence>
 
-          {/* Centered 80px Electric Blue Floating Mic Orb */}
-          <div className="pointer-events-auto relative flex items-center justify-center">
-            <motion.span
-              animate={
-                isListening
-                  ? { scale: [1, 1.45, 1], opacity: [0.55, 0.1, 0.55] }
-                  : { scale: [1, 1.2, 1], opacity: [0.3, 0.08, 0.3] }
-              }
-              transition={{ duration: isListening ? 1.1 : 2.6, repeat: Infinity }}
-              className={`absolute h-20 w-20 rounded-full ${
-                isListening ? 'bg-rose-500' : 'bg-blue-500'
-              }`}
-            />
+          {/* Quick Keyboard / Mobile Dictation Bar (always accessible on every page) */}
+          <AnimatePresence>
+            {dockInputOpen && (
+              <motion.form
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 10 }}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!dockCommand.trim()) return;
+                  processTranscript(dockCommand.trim());
+                  setDockCommand('');
+                }}
+                className="pointer-events-auto w-full max-w-md rounded-2xl bg-[#0D182F]/95 backdrop-blur-md border border-blue-400/35 shadow-2xl p-2 flex items-center gap-2"
+              >
+                <input
+                  type="text"
+                  autoFocus
+                  value={dockCommand}
+                  onChange={(e) => setDockCommand(e.target.value)}
+                  placeholder='Type or use phone mic (e.g. "Ramesh 250")...'
+                  className="flex-1 bg-transparent px-3 py-1.5 text-xs sm:text-sm text-white placeholder:text-slate-400 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs px-3 py-2 transition-colors"
+                >
+                  <Send size={12} />
+                  Send
+                </button>
+              </motion.form>
+            )}
+          </AnimatePresence>
 
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.92 }}
-              whileHover={{ scale: 1.07 }}
-              onClick={() => (isListening ? stopListening() : startListening())}
-              aria-label={isListening ? 'Stop voice listening' : 'Tap to speak'}
-              className={`relative h-20 w-20 rounded-full flex flex-col items-center justify-center text-white shadow-2xl border-4 border-[#060D1A] cursor-pointer transition-all duration-200 ${
-                isListening
-                  ? 'bg-rose-600 shadow-rose-600/40 hover:shadow-rose-500/60'
-                  : 'bg-gradient-to-br from-blue-500 via-blue-600 to-indigo-700 shadow-blue-600/40 hover:from-cyan-500 hover:to-blue-600 hover:shadow-blue-500/60'
-              }`}
-            >
-              {isSpeechSupported ? (
-                isListening ? (
-                  <MicOff size={28} strokeWidth={2.4} />
+          {/* Centered 80px Electric Blue Floating Mic Orb + Keyboard Input Toggle */}
+          <div className="pointer-events-auto relative flex items-center justify-center gap-3">
+            <div className="relative flex items-center justify-center">
+              <motion.span
+                animate={
+                  isListening
+                    ? { scale: [1, 1.45, 1], opacity: [0.55, 0.1, 0.55] }
+                    : { scale: [1, 1.2, 1], opacity: [0.3, 0.08, 0.3] }
+                }
+                transition={{ duration: isListening ? 1.1 : 2.6, repeat: Infinity }}
+                className={`absolute h-20 w-20 rounded-full ${
+                  isListening ? 'bg-rose-500' : 'bg-blue-500'
+                }`}
+              />
+
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.92 }}
+                whileHover={{ scale: 1.07 }}
+                onClick={() => (isListening ? stopListening() : startListening())}
+                aria-label={isListening ? 'Stop voice listening' : 'Tap to speak'}
+                className={`relative h-20 w-20 rounded-full flex flex-col items-center justify-center text-white shadow-2xl border-4 border-[#060D1A] cursor-pointer transition-all duration-200 ${
+                  isListening
+                    ? 'bg-rose-600 shadow-rose-600/40 hover:shadow-rose-500/60'
+                    : 'bg-gradient-to-br from-blue-500 via-blue-600 to-indigo-700 shadow-blue-600/40 hover:from-cyan-500 hover:to-blue-600 hover:shadow-blue-500/60'
+                }`}
+              >
+                {isSpeechSupported ? (
+                  isListening ? (
+                    <MicOff size={28} strokeWidth={2.4} />
+                  ) : (
+                    <Mic size={28} strokeWidth={2.4} />
+                  )
                 ) : (
                   <Mic size={28} strokeWidth={2.4} />
-                )
-              ) : (
-                <Mic size={28} strokeWidth={2.4} />
-              )}
-              <span className="text-[9px] font-extrabold uppercase tracking-wider mt-0.5">
-                {isListening ? 'Stop' : 'Boliye'}
-              </span>
-            </motion.button>
+                )}
+                <span className="text-[9px] font-extrabold uppercase tracking-wider mt-0.5">
+                  {isListening ? 'Stop' : 'Boliye'}
+                </span>
+              </motion.button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setDockInputOpen((o) => !o)}
+              aria-label="Toggle keyboard command input"
+              title="Type or use mobile keyboard dictation"
+              className={`h-11 w-11 rounded-full border flex items-center justify-center shadow-lg transition-all ${
+                dockInputOpen
+                  ? 'bg-blue-600 border-blue-400 text-white'
+                  : 'bg-[#0E1B34]/95 border-blue-500/30 text-blue-300 hover:bg-blue-950 hover:text-white'
+              }`}
+            >
+              {dockInputOpen ? <X size={18} /> : <Keyboard size={18} />}
+            </button>
           </div>
         </div>
       </div>

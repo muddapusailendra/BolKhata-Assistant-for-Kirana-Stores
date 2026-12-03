@@ -292,9 +292,17 @@ export const WorkspaceProvider: React.FC<WorkspaceProviderProps> = ({
     },
     onError: (reason) => {
       if (reason === 'not-allowed' || reason === 'service-not-allowed') {
-        showRetryToast('Microphone permission denied. Use Quick Voice Chips or allow mic access.');
+        showRetryToast('Microphone permission denied. Allow mic access or use the text bar below.');
       } else if (reason === 'unsupported') {
-        showRetryToast('Web Speech API not supported in this browser. Try Quick Voice Chips!');
+        showRetryToast(
+          'Live browser mic is unavailable on this device. Use the keyboard input bar below!'
+        );
+      } else if (reason === 'no-speech') {
+        showRetryToast('No voice detected. Tap the mic and speak clearly, or type below.');
+      } else if (reason === 'audio-capture') {
+        showRetryToast('No microphone detected or mic is busy. Use the text bar below.');
+      } else if (reason === 'network') {
+        showRetryToast('Voice recognition needs internet on this browser. Use the text bar below.');
       } else {
         showRetryToast();
       }
@@ -306,7 +314,12 @@ export const WorkspaceProvider: React.FC<WorkspaceProviderProps> = ({
       const parsed = parseVoiceCommand(rawText, customers, inventory);
 
       if (parsed.intent === 'UNKNOWN') {
-        showRetryToast();
+        const preview = rawText.trim().slice(0, 40);
+        showRetryToast(
+          preview.length >= 2
+            ? `Heard "${preview}" — try e.g. "Ramesh 250" or "5 kg chini minus".`
+            : undefined
+        );
         return;
       }
 
